@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "Pre-Click Check (IS 675 prototype)",
+  "short_name": "Pre-Click Check",
+  "version": "0.1.0",
+  "description": "Class prototype: analyzes the open email and its link destinations before you click. Local only. Works on Outlook Web and the localhost mailbox simulation.",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "storage", "offscreen"],
+  "host_permissions": [
+    "https://outlook.office.com/*",
+    "https://outlook.office365.com/*",
+    "https://outlook.cloud.microsoft/*",
+    "http://localhost:4675/*",
+    "http://127.0.0.1:4675/*"
+  ],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "side_panel": { "default_path": "sidepanel/sidepanel.html" },
+  "action": {
+    "default_title": "Open Pre-Click Check",
+    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" }
+  },
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://outlook.office.com/*",
+        "https://outlook.office365.com/*",
+        "https://outlook.cloud.microsoft/*",
+        "http://localhost:4675/*",
+        "http://127.0.0.1:4675/*"
+      ],
+      "js": ["content/common.js", "content/adapter-localsim.js", "content/adapter-outlook.js", "content/overlay.js", "content/phishermen.js", "content/main.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["assets/phishermen/*.webp"],
+      "matches": [
+        "https://outlook.office.com/*",
+        "https://outlook.office365.com/*",
+        "https://outlook.cloud.microsoft/*",
+        "http://localhost:4675/*",
+        "http://127.0.0.1:4675/*"
+      ]
+    }
+  ],
+  "commands": {
+    "reveal-next": { "suggested_key": { "default": "Alt+Shift+N" }, "description": "Presenter: reveal the next result step" },
+    "reveal-reset": { "suggested_key": { "default": "Alt+Shift+R" }, "description": "Presenter: hide results again (back to the audience question)" }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

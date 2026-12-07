@@ -1,0 +1,13 @@
+node_modules/
+mailbox/data/
+*.tmp
+.DS_Store
+test-results/
+__pycache__/
+# original team photos (only the cut-outs in extension/assets/phishermen are published)
+/assets/
+.env
+.env.*
+*.log
+.vscode/
+.idea/

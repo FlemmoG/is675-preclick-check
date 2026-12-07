@@ -1,0 +1,9 @@
+{
+ "packages": [
+  "fixture-email-linear/package.json",
+  "fixture-email-torch-onnx/package.json",
+  "fixture-url-linear/package.json",
+  "fixture-url-rf-onnx/package.json",
+  "fixture-website-full/package.json"
+ ]
+}

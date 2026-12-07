@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pre-Click Check</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand" aria-label="Pre-Click Check">
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="11" width="20" height="2" rx="1" fill="currentColor" opacity=".35"/><rect x="14" y="5" width="2.5" height="14" rx="1" fill="var(--signal)"/><circle cx="8" cy="12" r="3" fill="currentColor"/></svg>
+      <span>Pre-Click Check</span>
+    </div>
+    <label class="switch" title="Turn analysis on or off for all supported pages">
+      <input type="checkbox" id="enabled" role="switch">
+      <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+      <span class="switch-label" id="enabled-label">On</span>
+    </label>
+    <button class="icon-btn" id="settings-btn" aria-label="Settings" aria-expanded="false" title="Settings">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M3 5.25h8.1a2.5 2.5 0 0 1 4.8 0H17v1.5h-1.1a2.5 2.5 0 0 1-4.8 0H3v-1.5Zm10.5 1.75a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM3 13.25h1.1a2.5 2.5 0 0 1 4.8 0H17v1.5H8.9a2.5 2.5 0 0 1-4.8 0H3v-1.5Zm3.5 1.75a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/></svg>
+    </button>
+  </header>
+
+  <div class="context" id="context" aria-live="polite"></div>
+
+  <main id="view" tabindex="-1"></main>
+
+  <footer class="presenter" id="presenter" hidden>
+    <div class="presenter-step" id="presenter-step" aria-live="polite"></div>
+    <div class="presenter-controls">
+      <button class="btn ghost" id="rv-reset" title="Hide results again (Alt+Shift+R)">Reset</button>
+      <button class="btn ghost" id="rv-prev" aria-label="Previous step">&larr;</button>
+      <button class="btn primary" id="rv-next" title="Reveal next step (Alt+Shift+N, or → in this panel)">Next</button>
+    </div>
+  </footer>
+
+  <section class="settings" id="settings" hidden aria-label="Settings"></section>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
