@@ -37,10 +37,10 @@ A package is one folder with `package.json` (and `model.onnx` for ONNX models), 
 | `output.score_source` | `sigmoid_of_decision` (binary linear), `probabilities` (vector over raw classes), `softmax_of_logits`, `sigmoid_of_logit` (refers to `raw_classes[1]`) |
 | `output.higher_is_suspicious` | Must be `true`. The extension orients the score to the suspicious class using `raw_class_meaning`. |
 | `output.calibrated`, `output.calibration_confirmed_by` | A score is shown as a calibrated probability only if both are set |
-| `threshold` | `null`, or `{"value":0–1,"provided_by":"Name","same_direction_and_scale_confirmed":true}`. Without all three, no warning decision is made: the score is shown alone. |
+| `threshold` | `null`, or `{"value":0–1,"provided_by":"Name","same_direction_and_scale_confirmed":true}`. Without all three, no warning decision is made: the score is shown alone. Optional `"rule"`: `"at_or_above"` (default, score ≥ value warns) or `"greater_than"` (a tie counts as legitimate). |
 | `explanation.method` | `linear_contributions` (exact coefficient × feature value, linear runtimes only) or `none` |
 | `verification.class_order_confirmed_by` | Name of the owner who confirmed class order and score direction |
-| `verification.parity_examples` | `[{"input":{…},"expected_score":p}]` computed by the original Python model. Email input: `{"subject","body_text"}`; URL: `{"url"}`; record: `{"features":{…}}` |
+| `verification.parity_examples` | `[{"input":{…},"expected_score":p}]` computed by the original Python model; optional `"expected_label"` (0/1) must also match under the package threshold. Email input: `{"subject","body_text"}`; URL: `{"url"}`; record: `{"features":{…}}` |
 | `verification.parity_tolerance` | Default `1e-4` |
 
 ### Supported preprocessing
@@ -50,7 +50,17 @@ A package is one folder with `package.json` (and `model.onnx` for ONNX models), 
   `strip_accents` (`None`/`ascii`/`unicode`), `stop_words` list, `binary`, `idf`, `sublinear_tf`, `norm`.
 - `word_vocab_tokenizer` (PyTorch): lowercase + word regex → vocab IDs, `unk_id`, `pad_id`,
   `max_length`, padding/truncation at start or end; optional attention mask and length inputs.
-- `url_features`: `preclick-url-v1` computed from the link's URL string (no fetching), optional `StandardScaler`.
+- `char_vocab_tokenizer` (PyTorch, `input.kind` `url_string`): `url_normalizer` `http-hostname/1` turns the link into
+  Saurav's `normalize_host` (Python `urlsplit` hostname, http/https only, lowercased, trailing dots and one leading
+  `www.` removed), then one id per character of the first `max_length` characters, `unk_id` for unknown
+  characters, right padding with `pad_id` (Saurav's `encode_hosts`; an empty host stays all padding, as his code
+  actually does).
+- `url_features`: computed from the link's URL string (no fetching), optional `StandardScaler`. Extractors:
+  `preclick-url-v1` (address features) and `host-features/1` (Saurav's 10 `host_features` on the normalized
+  host). Optional `log1p_columns` and `cast_float32` reproduce a notebook that cast to float32 and applied
+  `np.log1p` before scaling (scaler `mean`/`scale` stored as float32, as sklearn casts them).
+- `output.score_dtype: "float32"` rounds the final score to float32 like torch/xgboost, so a threshold taken from
+  the notebook's scores keeps its exact ties. Golden test for both host extractors: `url-host.test.mjs`.
 - `feature_record`: numeric features read from a stored record (e.g. PhiUSIIL columns). Such a model
   **cannot run in real Outlook**; in the simulation it runs only on a preloaded record, labeled as such.
 - `raw_text` for ONNX graphs that contain their own preprocessing.
@@ -95,7 +105,32 @@ and scores are reproduced. Neither package has a threshold, because none was cho
 His Naive Bayes, Decision Tree, Random Forest, Gradient Boosting, Embedding MLP and BiLSTM were not
 packaged (the tree models need TruncatedSVD + 11 hand-made features; possible, but not needed for the demo).
 
-**Not yet received:** Saurav's website models.
+**Installed (2026-12-08):** Saurav's host-only URL models (his rerun, `PhiUSIIL_Host_Only_Extension_Check.ipynb`),
+built with `python models/export/build_saurav_host_packages.py <…/phiusiil_host_only_run> --phiusiil <PhiUSIIL csv>`.
+He retrained all four on the host name only (lowercased, trailing dots and one leading `www.` removed), because
+PhiUSIIL's legitimate URLs never have a path and full-URL models flagged almost every real link. Thresholds are his,
+chosen on validation for at most 1% false alarms, rule `greater_than` (a tie counts as legitimate).
+
+| Package | Model | Threshold | Test AP | Recall | False alarms | Missed |
+|---|---|---|---|---|---|---|
+| `saurav-host-cnn-v1` | Character CNN (PyTorch), **his recommended model** | 0.79120934009552 | 0.9234 | 68.0% | 254 | 6,431 |
+| `saurav-host-lstm-v1` | Character LSTM (PyTorch) | 0.6033065915107727 | 0.9159 | 66.6% | 252 | 6,707 |
+| `saurav-host-xgb-v1` | XGBoost on 10 host features | 0.8389501571655273 | 0.8544 | 54.9% | 267 | 9,073 |
+| `saurav-host-mlp-v1` | MLP on 10 host features (PyTorch) | 0.8448584675788879 | 0.8529 | 53.5% | 240 | 9,354 |
+
+Test split: 47,074 URLs from domains not seen in training. The build script loads everything safely, stops unless
+each model reproduces his `extension_check_20.json` (host, score, label), rebuilds his split (hashes match his
+metadata) and reproduces every number in the table. In the extension each package passes 44 parity examples: his 20
+(with his labels) plus the demo-mailbox links and edge cases.
+
+Exact ties matter here: XGBoost and the MLP give identical scores to hosts with identical features, and his
+thresholds are such scores (141 XGBoost and 13 MLP test URLs score exactly the threshold and count as legitimate).
+The packages therefore reproduce float32 arithmetic (`cast_float32`, float32 scaler values, `score_dtype`).
+
+Known gaps: bracketed IPv6 hosts are not scored (PhiUSIIL has none); a link without an http(s) host gets no URL
+score. Internationalized hosts are read as written, as Python does (the browser would show `xn--…`).
+
+Not packaged: his URL + website models from the first run; they need page content that exists only after a visit.
 
 Before that, integration had only been exercised with the
 **self-test fixtures** in `tests/fixtures/models/` (synthetic data, not phishing models): one for each

@@ -120,8 +120,8 @@ main { flex: 1; padding: 16px 14px 24px; display: flex; flex-direction: column; 
 .rail .end { position: absolute; top: 24px; font: 400 var(--t-xs)/1 var(--mono); color: var(--ink-4); }
 .rail .end.l { left: 0; } .rail .end.r { right: 0; }
 .rail.no-threshold .notch-label { display: none; }
-.rail .notch-label.start { transform: translateX(-4px); }
-.rail .notch-label.end { transform: translateX(calc(-100% + 4px)); }
+.rail .notch-label.align-start { transform: translateX(-4px); }
+.rail .notch-label.align-end { transform: translateX(calc(-100% + 4px)); }
 
 .meta { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 10px 0 0; font-size: var(--t-sm); }
 .meta dt { color: var(--ink-3); }
@@ -219,6 +219,11 @@ main { flex: 1; padding: 16px 14px 24px; display: flex; flex-direction: column; 
 .model-card .mc-name { font-weight: 600; font-size: var(--t-md); }
 .model-card .mc-status { margin-top: 6px; color: var(--ink-2); }
 .model-card .mc-status.bad { color: var(--signal-ink); }
+.model-card .mc-notes { margin-top: 6px; color: var(--ink-2); }
+.model-card .mc-notes summary { cursor: pointer; }
+.model-card .mc-notes p { margin: 4px 0 0; }
+.mc-model-input { margin-top: 2px; color: var(--ink-2); }
+.mc-model-input code { font-family: "Plex Mono", ui-monospace, monospace; color: var(--ink); overflow-wrap: anywhere; }
 .th-box { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule, rgba(0,0,0,.08)); }
 .th-row { display: flex; align-items: center; gap: 8px; }
 .th-label { font-weight: 600; margin-right: auto; }

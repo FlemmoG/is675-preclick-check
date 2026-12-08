@@ -38,6 +38,7 @@ const MODE_LABEL = { demo: 'Demo Model (illustrative)', team: 'Team models', tea
 const BASIS_LABEL = {
   subject_body: 'Subject and body text read from the open message',
   url_string: 'Destination URL string (the site was not opened)',
+  url_hostname: 'Host name of the destination as Python’s urlsplit reads it, lowercased, trailing dots and one leading “www.” removed; path, query and fragment are not used (the site was not opened)',
   url_features_computed: 'URL features computed from the address text (preclick-url-v1); the site was not opened',
   preloaded_feature_record: 'Preloaded feature record stored in the simulation (illustrative input, not collected from the page)',
   demo_case_lookup: 'Predefined value looked up by demo case ID',
@@ -76,7 +77,7 @@ function rail(check) {
     t && h('div', { class: 'zone', style: `left:${pct(t.value)}` }),
     h('div', { class: 'ticks' }),
     t && h('div', { class: 'notch', style: `left:${pct(t.value)}` }),
-    t && h('div', { class: `notch-label${t.value < 0.2 ? ' start' : t.value > 0.8 ? ' end' : ''}`, style: `left:${pct(t.value)}` }, `${t.origin === 'illustrative' ? 'illus. ' : t.origin === 'settings' ? 'settings ' : ''}threshold ${fmt(t.value, check)}`),
+    t && h('div', { class: `notch-label${t.value < 0.2 ? ' align-start' : t.value > 0.8 ? ' align-end' : ''}`, style: `left:${pct(t.value)}` }, `${t.origin === 'illustrative' ? 'illus. ' : t.origin === 'settings' ? 'settings ' : ''}threshold ${fmt(t.value, check)}`),
     h('div', { class: 'marker', style: `left:${pct(check.score)}` }),
     h('span', { class: 'end l' }, '0'),
     h('span', { class: 'end r' }, '1'),
@@ -96,7 +97,7 @@ function explanation(check, task) {
   const t = check.threshold;
   const parts = [];
   if (t) {
-    const op = check.decision === 'meets_threshold' ? '≥' : '<';
+    const op = check.decision === 'meets_threshold' ? (t.strict ? '>' : '≥') : (t.strict ? '≤' : '<');
     const src = t.origin === 'illustrative' ? 'illustrative' : t.origin === 'settings' ? 'set in Settings, not by the model owner' : `set by ${t.provided_by}`;
     parts.push(h('p', {}, h('strong', {}, 'Decision: '), `score ${fmt(check.score, check)} ${op} threshold ${fmt(t.value, check)} (${src}).`));
   } else {
@@ -136,7 +137,7 @@ function checkRow(check, task, { showWarning }) {
   }
   const warnStyle = check.warning && showWarning;
   const meta = h('dl', { class: 'meta' },
-    h('dt', {}, 'Input'), h('dd', {}, BASIS_LABEL[check.input_basis] || check.input_basis, check.record_label ? ` — ${check.record_label}` : ''),
+    h('dt', {}, 'Input'), h('dd', {}, BASIS_LABEL[check.input_basis] || check.input_basis, check.record_label ? ` — ${check.record_label}` : '', check.model_input !== undefined ? h('div', { class: 'mc-model-input' }, 'Model read: ', h('code', {}, check.model_input || '(empty)')) : null),
     h('dt', {}, 'Score'), h('dd', {}, isIllustrative(check) ? 'Illustrative value, not model output. 0–1, higher = more suspicious.' : `0–1, higher = more suspicious. ${check.calibrated ? 'Calibration confirmed by owner.' : 'Not a calibrated probability.'}`),
     h('dt', {}, 'Threshold'), h('dd', {}, check.threshold ? `${fmt(check.threshold.value, check)} (${thresholdLabel(check.threshold)})` : 'None configured'),
     check.source === 'live_model' && check.parity && [h('dt', {}, 'Verified'), h('dd', {}, `${check.parity.checked} parity examples reproduced the Python scores`)],
@@ -438,6 +439,7 @@ async function loadModels(box, reload) {
       ok && h('div', { class: 'mc-status' }, s.threshold ? `Owner’s threshold: ${s.threshold.value} (set by ${s.threshold.provided_by})` : 'The model owner set no threshold.'),
       ok && thresholdControl(s),
       (m.notices || []).map((n) => h('div', { class: 'mc-status' }, n)),
+      s.notes && h('details', { class: 'mc-notes' }, h('summary', {}, 'Notes from the package'), h('p', {}, s.notes)),
       h('label', { class: 'opt', style: 'padding:6px 0 0' },
         h('input', { type: 'checkbox', checked: !disabled.has(s.package_id), onchange: (e) => {
           const set = new Set(settings.disabledModels || []);

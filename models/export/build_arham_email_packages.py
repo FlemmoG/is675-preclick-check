@@ -21,7 +21,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from preclick_export import export_sklearn_text_linear, export_pytorch_text_onnx, build_text  # noqa: E402
+from preclick_export import export_sklearn_text_linear, export_pytorch_text_onnx, build_text, safe_joblib_load  # noqa: E402
 
 CLEANER = "is675-email-clean/1"
 TEMPLATE = "{subject} {body}"          # notebook: (clean_text(subject) + ' ' + clean_text(body)).strip()
@@ -29,25 +29,6 @@ DATASET_ID = "is675-email-6-sources (CEAS_08, Enron, Ling, Nazario, Nigerian_Fra
 SPLIT_ID = "test (70/15/15 group split by near-duplicate campaign, seed 42)"
 CLASS_MEANING = {0: "legitimate", 1: "suspicious"}
 CONFIRMED_BY = "Arham (info.json label_meaning: 1 = phishing/spam/fraud, 0 = legitimate; labels not flipped)"
-
-
-def safe_joblib_load(path):
-    import joblib
-    import joblib.numpy_pickle as jnp
-    allowed_prefixes = ("sklearn.", "numpy", "scipy.", "joblib.numpy_pickle", "collections", "copyreg", "_codecs")
-    allowed_builtins = {"dict", "list", "tuple", "set", "frozenset", "slice", "float", "int", "str", "bytes", "bytearray", "complex"}
-    original = jnp.NumpyUnpickler.find_class
-
-    def find_class(self, module, name):
-        if not (module.startswith(allowed_prefixes) or (module == "builtins" and name in allowed_builtins)):
-            raise RuntimeError(f"{path}: refusing to load {module}.{name}")
-        return original(self, module, name)
-
-    jnp.NumpyUnpickler.find_class = find_class
-    try:
-        return joblib.load(path)
-    finally:
-        jnp.NumpyUnpickler.find_class = original
 
 
 def parity_inputs(examples, repo):

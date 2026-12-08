@@ -130,6 +130,24 @@ export function vectorize(text, cfg) {
   return vec;
 }
 
+/**
+ * Character-vocabulary tokenizer (Saurav's encode_hosts): one id per code point of the first
+ * max_length code points, unknown -> unk_id, padded with pad_id on the right. An empty text is all
+ * padding: encode_hosts means to write [unk_id] there, but assigns it to a zero-length slice.
+ */
+export function charTokenize(text, cfg) {
+  const L = cfg.max_length;
+  const chars = Array.from(text).slice(0, L);
+  const ids = chars.map((c) => (Object.prototype.hasOwnProperty.call(cfg.vocab, c) ? cfg.vocab[c] : cfg.unk_id));
+  const length = ids.length;
+  return {
+    ids: ids.concat(new Array(L - length).fill(cfg.pad_id)),
+    mask: new Array(length).fill(1).concat(new Array(L - length).fill(0)),
+    length,
+    tokens: chars,
+  };
+}
+
 /** Word-vocabulary tokenizer for PyTorch text models exported to ONNX. */
 export function tokenizeToIds(text, cfg) {
   let t = cfg.lowercase === false ? text : text.toLowerCase();

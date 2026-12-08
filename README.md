@@ -9,7 +9,7 @@ extension/        Chrome extension (Manifest V3, no build step)
   content/        page adapters (Outlook Web, localhost simulation), in-page warning
   offscreen/      analysis host (runs the engine and ONNX Runtime Web)
   sidepanel/      the single result interface for both page types
-  models/         installed team model packages (Arham's email LR + CNN) + index.json
+  models/         installed team model packages (Arham's email LR + CNN, Saurav's host-only CNN, LSTM, XGBoost, MLP) + index.json
 mailbox/          Campus Mail: localhost simulation + "Imported model predictions" (Node, no dependencies)
 models/           model package contract + Python exporters for the team
 templates/        CSV template, Sample data, metrics template
@@ -23,7 +23,7 @@ tests/            unit tests, end-to-end test, self-test fixtures
 |---|---|
 | Extension on the localhost simulation | **Verified** in Chromium with the real unpacked extension (`npm run test:e2e`, 23 checks) |
 | Extension on real Outlook Web | **Verified** 2026-12-06 with a real university account (`outlook.cloud.microsoft`, German UI), Demo Model, all test cases. Not covered: a message opened “in a new window”. Record: `docs/outlook-verification.md`. |
-| Live inference with the **team's** models | **Email: integrated** 2026-12-06: Arham's Logistic Regression and PyTorch CNN 1D run in the extension and reproduce his Python scores (33/33 parity examples each, incl. his 20 held-out emails); e2e-tested in Chromium. No threshold chosen yet, so they show scores without a warning decision. **Website: not received** (Saurav). Details: `models/MODEL_PACKAGE_CONTRACT.md`. |
+| Live inference with the **team's** models | **Email: integrated** 2026-12-06: Arham's Logistic Regression and PyTorch CNN 1D run in the extension and reproduce his Python scores (33/33 parity examples each, incl. his 20 held-out emails); e2e-tested in Chromium. No threshold chosen yet, so they show scores without a warning decision. **Website: integrated** 2026-12-08: Saurav's four host-only models (character CNN, character LSTM, XGBoost and MLP on 10 host features), retrained by him on the link's host name only, with his thresholds (chosen on validation for ≤ 1% false alarms). His split, test metrics and 20-URL extension checks are reproduced; all four pass parity in the extension, including his own decisions on threshold ties. Details: `models/MODEL_PACKAGE_CONTRACT.md`. |
 | Inference runtimes and preprocessing | Exercised end to end with **self-test fixtures** (synthetic, not phishing models): TF-IDF linear, URL features (flipped PhiUSIIL encoding), scikit-learn → ONNX, PyTorch → ONNX, URL+website record. All reproduce Python scores within 1e-4. |
 | Demo Model scores | Hand-picked illustrative values. Not predictions, not team results. |
 
@@ -67,7 +67,7 @@ Open `http://localhost:4675`, open a message, watch the side panel. Expected res
 
 ```bash
 npm install          # once: Playwright + ONNX Runtime Web (dev only)
-npm test             # 54 unit tests
+npm test             # 63 unit tests
 npm run test:e2e     # real extension in Chromium against the simulation (port 4675 must be free)
 ```
 
@@ -102,6 +102,11 @@ and the CNN gets none: `docs/email-threshold-outlook.md`.
 URL models that should run before a click must use the shared URL extractor
 (`models/export/preclick_url_features.py`). Read `docs/phiusiil-url-feature-findings.md` first.
 Models needing page features are shown as unavailable in Outlook by design.
+
+Saurav's host-only URL models read the link's host name through `extension/core/preprocess/url-host.js`
+(a twin of his `normalize_host` and `host_features`). Rebuild them with
+`python models/export/build_saurav_host_packages.py <…/phiusiil_host_only_run> --phiusiil <PhiUSIIL csv> --dump-split split.json`,
+then `node tools/check-host-models.mjs split.json` rescores his whole test split with the extension's code.
 
 ## 6. Import team predictions (replay)
 

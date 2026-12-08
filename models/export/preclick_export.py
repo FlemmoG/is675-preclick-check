@@ -56,6 +56,26 @@ def _meaning_list(raw_classes, class_meaning):
     return meaning
 
 
+def safe_joblib_load(path):
+    """joblib.load that refuses any pickled class outside numpy/scipy/scikit-learn."""
+    import joblib
+    import joblib.numpy_pickle as jnp
+    allowed_prefixes = ("sklearn.", "numpy", "scipy.", "joblib.numpy_pickle", "collections", "copyreg", "_codecs")
+    allowed_builtins = {"dict", "list", "tuple", "set", "frozenset", "slice", "float", "int", "str", "bytes", "bytearray", "complex"}
+    original = jnp.NumpyUnpickler.find_class
+
+    def find_class(self, module, name):
+        if not (module.startswith(allowed_prefixes) or (module == "builtins" and name in allowed_builtins)):
+            raise RuntimeError(f"{path}: refusing to load {module}.{name}")
+        return original(self, module, name)
+
+    jnp.NumpyUnpickler.find_class = find_class
+    try:
+        return joblib.load(path)
+    finally:
+        jnp.NumpyUnpickler.find_class = original
+
+
 def _threshold(threshold, threshold_provided_by):
     if threshold is None:
         return None

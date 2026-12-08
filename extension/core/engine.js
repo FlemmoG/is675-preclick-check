@@ -23,7 +23,9 @@ export function finalizeCheck(o) {
   }
   const t = o.threshold;
   const hasT = t && typeof t.value === 'number' && Number.isFinite(t.value);
-  const decision = hasT ? (o.score >= t.value ? 'meets_threshold' : 'below_threshold') : null;
+  // Default rule: score ≥ threshold warns. A package may declare "greater_than" (ties are legitimate).
+  const meets = hasT && (t.strict ? o.score > t.value : o.score >= t.value);
+  const decision = hasT ? (meets ? 'meets_threshold' : 'below_threshold') : null;
   return { ...o, threshold: hasT ? t : null, decision, warning: decision === 'meets_threshold' };
 }
 

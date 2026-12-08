@@ -1,1 +1,1 @@
-{ "packages": ["arham-email-logreg/package.json", "arham-email-cnn1d/package.json"] }
+{ "packages": ["arham-email-logreg/package.json", "arham-email-cnn1d/package.json", "saurav-host-cnn/package.json", "saurav-host-lstm/package.json", "saurav-host-xgb/package.json", "saurav-host-mlp/package.json"] }

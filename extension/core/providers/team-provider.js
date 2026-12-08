@@ -74,7 +74,10 @@ export function createTeamProvider(registry) {
         if (m.status !== 'ready') { out.push(unavailable(m, m.status, m.statusText)); continue; }
         const app = m.applicableTo({ url: link.destination, preloaded: link.preloaded_features || null, context: message.source.context });
         if (!app.ok) { out.push(unavailable(m, app.code, app.text)); continue; }
-        out.push(await run(m, app.input, app.basis, app.record_label ? { record_label: app.record_label } : {}));
+        const extra = {};
+        if (app.record_label) extra.record_label = app.record_label;
+        if (app.host !== undefined) extra.model_input = app.host;
+        out.push(await run(m, app.input, app.basis, extra));
       }
       return out;
     },

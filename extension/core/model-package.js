@@ -2,15 +2,16 @@
 // Validates a package, resolves class order and score direction, runs its parity examples,
 // and exposes a single score() used by the team provider for both page types.
 
-import { vectorize, tokenizeToIds, buildModelText, analyze, supportedTokenPattern } from './preprocess/text.js';
+import { vectorize, tokenizeToIds, buildModelText, analyze, supportedTokenPattern, charTokenize } from './preprocess/text.js';
 import { supportedFieldCleaner } from './preprocess/text-cleaners.js';
 import { extractUrlFeatures, preclickAvailability, EXTRACTOR_ID } from './preprocess/url-features.js';
+import { normalizeHttpHost, extractHostFeatures, HOST_NORMALIZER_ID, HOST_FEATURES_ID, HOST_FEATURE_NAMES } from './preprocess/url-host.js';
 import { linearLogit, sigmoid } from './runtimes/linear.js';
 import { createOnnxSession, runOnnx } from './runtimes/onnx.js';
 
 export const CONTRACT_VERSION = 'preclick.model-package/1';
 
-const PREPROCESSING = ['sklearn_text_vectorizer', 'word_vocab_tokenizer', 'raw_text', 'url_features', 'feature_record'];
+const PREPROCESSING = ['sklearn_text_vectorizer', 'word_vocab_tokenizer', 'char_vocab_tokenizer', 'raw_text', 'url_features', 'feature_record'];
 const SCORE_SOURCES = ['sigmoid_of_decision', 'probabilities', 'softmax_of_logits', 'sigmoid_of_logit'];
 
 const isNonEmpty = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -40,7 +41,11 @@ export function validatePackage(pkg) {
   if (pkg.task === 'website') {
     if (!['url_string', 'url_features', 'feature_record'].includes(input.kind)) errors.push('input.kind must be "url_string", "url_features" or "feature_record" for website packages.');
     if (input.kind !== 'url_string' && !(Array.isArray(input.feature_names) && input.feature_names.length)) errors.push('input.feature_names is required for feature-based website packages.');
-    if (input.kind === 'url_features' && input.extractor !== EXTRACTOR_ID) errors.push(`input.extractor must be "${EXTRACTOR_ID}" for url_features packages.`);
+    if (input.kind === 'url_features' && ![EXTRACTOR_ID, HOST_FEATURES_ID].includes(input.extractor)) errors.push(`input.extractor must be "${EXTRACTOR_ID}" or "${HOST_FEATURES_ID}" for url_features packages.`);
+    if (input.extractor === HOST_FEATURES_ID && Array.isArray(input.feature_names)) {
+      const unknown = input.feature_names.filter((n) => !HOST_FEATURE_NAMES.includes(n));
+      if (unknown.length) errors.push(`${HOST_FEATURES_ID} does not compute ${unknown.join(', ')}.`);
+    }
     if (fs === 'url_only' && input.kind === 'feature_record') notices.push('This URL-only model reads stored feature values; it cannot compute them from a link.');
   }
 
@@ -54,6 +59,15 @@ export function validatePackage(pkg) {
   }
   if (pre.type === 'word_vocab_tokenizer') {
     if (!pre.vocab || !Number.isInteger(pre.max_length) || !Number.isInteger(pre.pad_id) || !Number.isInteger(pre.unk_id)) errors.push('word_vocab_tokenizer needs vocab, max_length, pad_id and unk_id.');
+  }
+
+  if (pre.type === 'char_vocab_tokenizer') {
+    if (!pre.vocab || typeof pre.vocab !== 'object' || !Number.isInteger(pre.max_length) || pre.max_length < 1 || ![pre.pad_id, pre.unk_id].every(Number.isInteger)) errors.push('char_vocab_tokenizer needs vocab, max_length, pad_id and unk_id.');
+    if (pre.url_normalizer !== HOST_NORMALIZER_ID) errors.push(`char_vocab_tokenizer needs url_normalizer "${HOST_NORMALIZER_ID}".`);
+    if (pkg.task !== 'website' || input.kind !== 'url_string') errors.push('char_vocab_tokenizer is for website packages with input.kind "url_string".');
+  }
+  if (pre.log1p_columns !== undefined && !(Array.isArray(pre.log1p_columns) && pre.log1p_columns.every((n) => (input.feature_names || []).includes(n)))) {
+    errors.push('preprocessing.log1p_columns must list feature names of this package.');
   }
 
   const rt = pkg.runtime || {};
@@ -73,6 +87,7 @@ export function validatePackage(pkg) {
   if (!Array.isArray(meaning) || meaning.length !== 2 || meaning.filter((x) => x === 'suspicious').length !== 1 || meaning.filter((x) => x === 'legitimate').length !== 1) {
     unresolved.push('output.raw_class_meaning must map each raw class to "legitimate" or "suspicious" (exactly one each).');
   }
+  if (out.score_dtype !== undefined && out.score_dtype !== 'float32') errors.push('output.score_dtype must be "float32" or absent.');
   if (!SCORE_SOURCES.includes(out.score_source)) errors.push(`output.score_source must be one of ${SCORE_SOURCES.join(', ')}.`);
   if (out.higher_is_suspicious !== true) unresolved.push('output.higher_is_suspicious must be true (the exported score must point toward the suspicious class).');
   if (!isNonEmpty(pkg.verification?.class_order_confirmed_by)) unresolved.push('verification.class_order_confirmed_by is empty: the model owner has not confirmed class order and score direction.');
@@ -83,6 +98,7 @@ export function validatePackage(pkg) {
   const t = pkg.threshold;
   if (t !== null && t !== undefined) {
     if (!finite01(t.value)) errors.push('threshold.value must be a number from 0 to 1, or threshold must be null.');
+    if (t.rule !== undefined && !['at_or_above', 'greater_than'].includes(t.rule)) errors.push('threshold.rule must be "at_or_above" (default) or "greater_than".');
     else if (!isNonEmpty(t.provided_by) || t.same_direction_and_scale_confirmed !== true) {
       notices.push('Threshold present but not confirmed by its owner for this score direction and scale, so it is not applied.');
     }
@@ -97,7 +113,7 @@ export function validatePackage(pkg) {
 function appliedThreshold(pkg) {
   const t = pkg.threshold;
   if (!t || !finite01(t.value) || !isNonEmpty(t.provided_by) || t.same_direction_and_scale_confirmed !== true) return null;
-  return { value: t.value, origin: 'model_owner', provided_by: t.provided_by };
+  return { value: t.value, origin: 'model_owner', provided_by: t.provided_by, strict: t.rule === 'greater_than' };
 }
 
 function summarize(pkg) {
@@ -118,6 +134,7 @@ function summarize(pkg) {
     threshold: appliedThreshold(pkg),
     explanation: pkg.explanation?.method || 'none',
     is_fixture: pkg.is_test_fixture === true,
+    notes: typeof pkg.notes === 'string' && pkg.notes.trim() ? pkg.notes.trim() : null,
   };
 }
 
@@ -179,17 +196,25 @@ export async function loadModelPackage(pkg, host) {
   function featureVector(input) {
     const names = pkg.input.feature_names;
     let values;
-    if (pkg.input.kind === 'url_features' && !input.features) values = extractUrlFeatures(input.url).values;
+    if (pkg.input.kind === 'url_features' && !input.features) values = extractFeatures(input.url);
     else values = input.features || {};
+    // cast_float32: the notebook cast the features to float32 first (astype(np.float32)), so every
+    // step below rounds to float32 the way numpy does.
+    const f = pre.cast_float32 ? Math.fround : (x) => x;
+    const logCols = new Set(pre.log1p_columns || []);
     const vec = names.map((n) => {
       const v = Number(values[n]);
       if (!Number.isFinite(v)) throw Object.assign(new Error(`Feature ${n} is missing or not numeric.`), { code: 'missing_feature' });
-      return v;
+      return logCols.has(n) ? f(Math.log1p(f(v))) : f(v);
     });
     const sc = pre.scaler;
-    if (sc && sc.type === 'standard') return vec.map((x, i) => (x - sc.mean[i]) / (sc.scale[i] || 1));
+    if (sc && sc.type === 'standard') return vec.map((x, i) => f(f(x - sc.mean[i]) / (sc.scale[i] || 1)));
     if (sc && sc.type !== 'none') throw new Error(`scaler ${sc.type} is not supported`);
     return vec;
+  }
+
+  function extractFeatures(url) {
+    return pkg.input.extractor === HOST_FEATURES_ID ? extractHostFeatures(url).values : extractUrlFeatures(url).values;
   }
 
   function textFor(input) {
@@ -220,7 +245,7 @@ export async function loadModelPackage(pkg, host) {
       let attribution = null;
       if (pkg.explanation?.method === 'linear_contributions') {
         const sign = posIdx === 1 ? 1 : -1;
-        const rawValues = pre.type === 'sklearn_text_vectorizer' ? null : (pkg.input.kind === 'url_features' && !input.features ? extractUrlFeatures(input.url).values : input.features);
+        const rawValues = pre.type === 'sklearn_text_vectorizer' ? null : (pkg.input.kind === 'url_features' && !input.features ? extractFeatures(input.url) : input.features);
         attribution = {
           method: 'linear_contributions',
           unit: 'logit',
@@ -245,7 +270,7 @@ export async function loadModelPackage(pkg, host) {
       if (inp.role === 'text') feeds.push({ name: inp.name, dtype: 'string', dims: inp.dims || [1, 1], data: [textFor(input)] });
       else if (inp.role === 'features') { const v = featureVector(input); feeds.push({ name: inp.name, dtype: inp.dtype || 'float32', dims: [1, v.length], data: v }); }
       else if (['token_ids', 'attention_mask', 'length'].includes(inp.role)) {
-        tok = tok || tokenizeToIds(textFor(input), pre);
+        tok = tok || (pre.type === 'char_vocab_tokenizer' ? charTokenize(normalizeHttpHost(input.url), pre) : tokenizeToIds(textFor(input), pre));
         if (inp.role === 'token_ids') feeds.push({ name: inp.name, dtype: inp.dtype || 'int64', dims: [1, pre.max_length], data: tok.ids });
         if (inp.role === 'attention_mask') feeds.push({ name: inp.name, dtype: inp.dtype || 'int64', dims: [1, pre.max_length], data: tok.mask });
         if (inp.role === 'length') feeds.push({ name: inp.name, dtype: inp.dtype || 'int64', dims: [1], data: [tok.length] });
@@ -257,6 +282,8 @@ export async function loadModelPackage(pkg, host) {
     if (src === 'probabilities') s = raw[posIdx];
     else if (src === 'softmax_of_logits') s = softmax(raw)[posIdx];
     else s = orient(sigmoid(raw[0]));
+    // score_dtype float32: the notebook's scores (and a threshold taken from them) are float32 values.
+    if (pkg.output.score_dtype === 'float32') s = Math.fround(s);
     return { score: s, attribution: null };
   }
 
@@ -270,7 +297,16 @@ export async function loadModelPackage(pkg, host) {
   for (const ex of pkg.verification.parity_examples) {
     try {
       const { score: got } = await score(ex.input);
-      results.push({ ok: Math.abs(got - ex.expected_score) <= tol, expected: ex.expected_score, got });
+      let ok = Math.abs(got - ex.expected_score) <= tol;
+      // expected_label: the owner's own decision for this example under the package threshold.
+      const t = model.threshold;
+      if (ok && Number.isInteger(ex.expected_label) && t) {
+        const label = (t.strict ? got > t.value : got >= t.value) ? 1 : 0;
+        if (label !== ex.expected_label) results.push({ ok: false, expected: `label ${ex.expected_label}`, got: `label ${label} (score ${got})` });
+        else results.push({ ok, expected: ex.expected_score, got });
+        continue;
+      }
+      results.push({ ok, expected: ex.expected_score, got });
     } catch (e) {
       results.push({ ok: false, expected: ex.expected_score, got: null, error: e.message });
     }
@@ -296,7 +332,9 @@ export async function loadModelPackage(pkg, host) {
 function applicability(pkg, input) {
   if (pkg.task === 'email') return { ok: true, basis: 'subject_body', input };
   const kind = pkg.input.kind;
+  if (kind === 'url_string' && pkg.preprocessing?.url_normalizer === HOST_NORMALIZER_ID) return hostApplicability(input, () => normalizeHttpHost(input.url));
   if (kind === 'url_string') return { ok: true, basis: 'url_string', input: { url: input.url } };
+  if (kind === 'url_features' && pkg.input.extractor === HOST_FEATURES_ID) return hostApplicability(input, () => extractHostFeatures(input.url).host);
   if (kind === 'url_features') {
     const avail = preclickAvailability(pkg.input.feature_names);
     if (avail.ok) return { ok: true, basis: 'url_features_computed', input: { url: input.url } };
@@ -305,6 +343,17 @@ function applicability(pkg, input) {
   // feature_record: needs stored values for every feature.
   const avail = preclickAvailability(pkg.input.feature_names);
   return fromPreloadedOr(pkg, input, avail.missing.length ? avail.missing : [{ name: 'feature record', kind: 'lookup', why: 'model reads stored feature values' }]);
+}
+
+/** Host-only models read the link's host name; links without an http(s) host are not scored. */
+function hostApplicability(input, readHost) {
+  try {
+    const host = readHost();
+    return { ok: true, basis: 'url_hostname', host, input: { url: input.url } };
+  } catch (e) {
+    if (!e.code) throw e;
+    return { ok: false, code: e.code, text: `${e.message} This model reads only the host name of a link, so it gives no score here.` };
+  }
 }
 
 function fromPreloadedOr(pkg, input, missing) {

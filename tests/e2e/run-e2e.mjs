@@ -247,7 +247,7 @@ try {
     await shot('27-threshold-applied');
     await setSettings({ thresholdOverrides: {} });
     await waitPanel(/No threshold configured/, 20000);
-    assert.ok(!/meets threshold/i.test(await panelText()), 'cleared threshold removes the decision');
+    assert.ok(!/set in Settings, not by the model owner/i.test(await panelText()), 'cleared threshold removes the Settings decision');
     writeFileSync(join(extDir, 'models', 'index.json'), fixtureIndex);
     await panel.evaluate(() => chrome.runtime.sendMessage({ target: 'background', type: 'reloadModels' }));
     await setSettings({ providerMode: 'demo' });
