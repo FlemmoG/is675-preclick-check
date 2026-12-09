@@ -62,3 +62,44 @@ test('mail without the banner, or quoting its words, is left unchanged', () => {
   const partial = 'CAUTION: This email was sent from a CSULB student account. Please read carefully.';
   assert.equal(PHD.stripMailSystemBanners(partial).removed.length, 0);
 });
+
+const EXTERNAL_CAUTION = 'CAUTION: This email was sent from an external source.';
+const TIP_DE = 'Sie erhalten nicht häufig E-Mails von flemm.test@gmx.example. Erfahren Sie, warum dies wichtig ist';
+const TIP_EN = 'You don’t often get email from a.sender@mail.example. Learn why this is important';
+const TIP_URL = 'https://aka.ms/LearnAboutSenderIdentification';
+
+test('the external CAUTION banner and Outlook’s first-contact tip are removed from the body text', () => {
+  const body = 'Hello,\nsessions created before Friday need to be renewed.\nIT Service Desk';
+  for (const tip of [TIP_DE, TIP_EN, TIP_EN.replace('’', "'")]) {
+    const r = PHD.stripMailSystemBanners(`${tip}\n${EXTERNAL_CAUTION}\n\n${body}`);
+    assert.equal(r.text, body);
+    assert.deepEqual(r.removed, ['csulb_caution_external', 'outlook_first_contact']);
+  }
+  const plain = 'This email was sent from an external partner. Learn why this is important for the project.';
+  assert.deepEqual(PHD.stripMailSystemBanners(plain), { text: plain, removed: [] });
+});
+
+/** Minimal element chain: container > block > anchor, with the block's visible text. */
+function fakeLinkIn(blockText, destination) {
+  const container = { innerText: `${blockText}\n\nHello,\nmail body`, parentElement: null };
+  const block = { innerText: blockText, parentElement: container };
+  const el = { innerText: 'link', parentElement: block };
+  return { container, link: { el, destination } };
+}
+
+test('only the tip’s own Microsoft link is left out, not a link hidden behind copied tip text', () => {
+  const tip = fakeLinkIn(TIP_DE, TIP_URL);
+  assert.equal(PHD.isMailSystemBannerLink(tip.link, tip.container), true);
+  const copied = fakeLinkIn(TIP_DE, 'https://csulb-sso-login.example/renew');
+  assert.equal(PHD.isMailSystemBannerLink(copied.link, copied.container), false);
+  const inExternal = fakeLinkIn(EXTERNAL_CAUTION, 'https://evil.example/');
+  assert.equal(PHD.isMailSystemBannerLink(inExternal.link, inExternal.container), false);
+  const csulb = fakeLinkIn(CSULB_BANNER, 'mailto:alert@csulb.edu');
+  assert.equal(PHD.isMailSystemBannerLink(csulb.link, csulb.container), true);
+  const body = fakeLinkIn('Renew my session', TIP_URL);
+  assert.equal(PHD.isMailSystemBannerLink(body.link, body.container), false);
+});
+
+test('the tip link resolves to exactly the destination the filter expects', () => {
+  assert.equal(PHD.resolveDestination(TIP_URL).destination, TIP_URL);
+});

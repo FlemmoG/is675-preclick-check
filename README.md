@@ -67,7 +67,7 @@ Open `http://localhost:4675`, open a message, watch the side panel. Expected res
 
 ```bash
 npm install          # once: Playwright + ONNX Runtime Web (dev only)
-npm test             # 63 unit tests
+npm test             # 66 unit tests
 npm run test:e2e     # real extension in Chromium against the simulation (port 4675 must be free)
 ```
 
@@ -86,7 +86,11 @@ CSULB's mail system inserts a "CAUTION: This email was sent from a CSULB student
 every mail from a student account. The Outlook adapter removes it, and the links inside it, before any model
 sees the text; the side panel notes when it did. The banner's wording ("job offers", "account problems",
 "suspicious emails") otherwise raised harmless short mails from 0.15 to 0.47 (logreg) and from 0.26 to
-0.67 (CNN). Other banners can be added to `PHD.MAIL_SYSTEM_BANNERS` in `extension/content/common.js`.
+0.67 (CNN). The same applies to the "CAUTION: This email was sent from an external source." line and to
+Outlook's first-contact safety tip ("You don't often get email from …", German or English). Of the tip, only
+its own `https://aka.ms/LearnAboutSenderIdentification` link is dropped, so a sender who copies the tip's
+wording cannot hide another link behind it. Other banners can be added to `PHD.MAIL_SYSTEM_BANNERS` in
+`extension/content/common.js`.
 
 ## 5. Install a team model
 

@@ -206,7 +206,7 @@ function renderDone(view) {
     h('h1', { class: 'subject' }, m.subject || '(no subject found)'),
     (m.sender && (m.sender.name || m.sender.address)) && h('div', { class: 'from' }, [m.sender.name, m.sender.address && `<${m.sender.address}>`].filter(Boolean).join(' ')),
     (m.input_issues || []).includes('multiple_messages_visible') && h('div', { class: 'issues' }, 'Several messages are expanded in this conversation; the first visible one was analyzed.'),
-    (m.input_issues || []).includes('mail_system_banner_removed') && h('div', { class: 'issues' }, 'The university’s “CAUTION” banner was left out of the analysis: the mail system added it, not the sender.'),
+    (m.input_issues || []).includes('mail_system_banner_removed') && h('div', { class: 'issues' }, 'Notices added by the mail system, not the sender (the “CAUTION” banner, Outlook’s “you don’t often get email from” tip), were left out of the analysis.'),
   ));
 
   if (illustrative && (!stepped || reveal >= 1)) {

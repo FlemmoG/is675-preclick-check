@@ -96,13 +96,14 @@
 
       const rawBody = PHD.visibleText(bodyEl);
       if (!rawBody) issues.push('body_unavailable');
-      // The university's mail system inserts a CAUTION banner into every mail from a student account.
-      // The sender did not write it, so the models must not see it (see PHD.MAIL_SYSTEM_BANNERS).
+      // The university's mail system and Outlook insert notices into the body (CAUTION banners, the
+      // first-contact safety tip). The sender did not write them, so the models must not see them
+      // (see PHD.MAIL_SYSTEM_BANNERS).
       const stripped = PHD.stripMailSystemBanners(rawBody);
       const bodyText = stripped.text;
       if (stripped.removed.length) issues.push('mail_system_banner_removed');
-      // Links inside the banner (e.g. its alert@ address) belong to the banner, not to the email.
-      const links = PHD.collectLinks(bodyEl, 'o').filter((l) => !(stripped.removed.length && PHD.insideMailSystemBanner(l.el, bodyEl)));
+      // Links that belong to such a notice (e.g. the tip's aka.ms link) are not the email's links.
+      const links = PHD.collectLinks(bodyEl, 'o').filter((l) => !(stripped.removed.length && PHD.isMailSystemBannerLink(l, bodyEl)));
       const message = PHD.normalize({
         context: 'outlook_web',
         adapter: this.id,

@@ -75,12 +75,31 @@
    * ("job offers", "account problems", "suspicious emails") pushes scores towards phishing.
    * Whitespace is matched loosely because Outlook renders the banner as a table or styled block.
    */
+  // `links`: which links inside the banner's own block belong to the banner and are left out too.
+  // Omitted: every link in the block. A list: only those destinations, so a sender who copies the
+  // banner's wording into a mail cannot hide their own link behind it.
   PHD.MAIL_SYSTEM_BANNERS = [
     {
       id: 'csulb_caution',
       label: 'CSULB "CAUTION" banner',
       // "CAUTION: This email was sent from a CSULB student account. … for validation."
       re: /CAUTION:\s*This\s+email\s+was\s+sent\s+from\s+an?\s+[^.\n]{1,80}?\baccount\.[\s\S]{0,600}?\bfor\s+validation\./gi,
+    },
+    {
+      id: 'csulb_caution_external',
+      label: 'CSULB "CAUTION … external source" banner',
+      // Mail from outside the university: "CAUTION: This email was sent from an external source."
+      re: /CAUTION:\s*This\s+email\s+was\s+sent\s+from\s+an\s+external\s+source\./gi,
+      links: [],
+    },
+    {
+      id: 'outlook_first_contact',
+      label: 'Outlook first-contact safety tip',
+      // Microsoft 365 "first contact safety tip", German or English Outlook:
+      // "Sie erhalten nicht häufig E-Mails von x@y. Erfahren Sie, warum dies wichtig ist"
+      // "You don't often get email from x@y. Learn why this is important"
+      re: /(?:Sie\s+erhalten\s+nicht\s+h(?:ä|ae)ufig\s+E-Mails\s+von\s+\S{1,254}?\.\s*Erfahren\s+Sie,\s+warum\s+dies\s+wichtig\s+ist|You\s+don['’]t\s+often\s+get\s+email\s+from\s+\S{1,254}?\.\s*Learn\s+why\s+this\s+is\s+important)\.?/gi,
+      links: ['https://aka.ms/LearnAboutSenderIdentification'],
     },
   ];
 
@@ -96,15 +115,25 @@
     return { text: out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(), removed };
   };
 
-  /** True if el sits in a block of `container` whose whole text is a mail-system banner. */
-  PHD.insideMailSystemBanner = function insideMailSystemBanner(el, container) {
+  /** Ids of the banners in the smallest block of `container` around el whose whole text is banners, or null. */
+  PHD.mailSystemBannersAround = function mailSystemBannersAround(el, container) {
     for (let n = el && el.parentElement, d = 0; n && n !== container && d < 8; n = n.parentElement, d++) {
       const t = PHD.visibleText(n);
-      if (t.length > 2000) return false;
+      if (t.length > 2000) return null;
       const r = PHD.stripMailSystemBanners(t);
-      if (r.removed.length && !r.text) return true;
+      if (r.removed.length && !r.text) return r.removed;
     }
-    return false;
+    return null;
+  };
+
+  /** True if a collected link belongs to a mail-system banner (see `links` in PHD.MAIL_SYSTEM_BANNERS). */
+  PHD.isMailSystemBannerLink = function isMailSystemBannerLink(link, container) {
+    const ids = PHD.mailSystemBannersAround(link.el, container);
+    if (!ids) return false;
+    return ids.some((id) => {
+      const b = PHD.MAIL_SYSTEM_BANNERS.find((x) => x.id === id);
+      return b && (!b.links || b.links.includes(link.destination));
+    });
   };
 
   PHD.isVisible = function isVisible(el) {
